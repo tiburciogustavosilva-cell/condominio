@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Boxes,
   CalendarClock,
@@ -11,6 +11,7 @@ import {
   Mail,
   Paperclip,
   Plus,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -27,6 +28,11 @@ import {
 } from "@/lib/format";
 import { gerarRelatorioXlsx } from "@/lib/exportarRelatorio";
 import { lerComoDataUrl } from "@/lib/arquivo";
+import {
+  baixarModeloPlanosPdf,
+  lerModeloPlanosPdf,
+} from "@/lib/importarPlanos";
+import { ResultadoImportacao } from "@/components/shared/ResultadoImportacao";
 import { LABEL } from "@/types/condominio";
 import type {
   Ativo,
@@ -740,6 +746,52 @@ function AbaPlano({
   const [enviandoId, setEnviandoId] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [prazo, setPrazo] = useState("");
+  const [importando, setImportando] = useState(false);
+  const [resultado, setResultado] = useState<{
+    sucesso: number;
+    erros: { erro: string }[];
+  } | null>(null);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+
+  async function importarPdf(e: React.ChangeEvent<HTMLInputElement>) {
+    const arquivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!arquivo) return;
+    setImportando(true);
+    setResultado(null);
+    try {
+      const { planos, erros } = await lerModeloPlanosPdf(
+        arquivo,
+        ativos,
+        prestadores
+      );
+      if (planos.length === 0 && erros.length === 0) {
+        toast.info("O PDF não tem nenhuma linha preenchida.");
+        return;
+      }
+      let sucesso = 0;
+      for (const plano of planos) {
+        try {
+          await criar(plano);
+          sucesso++;
+        } catch (err) {
+          erros.push({
+            erro: `${plano.titulo}: ${
+              err instanceof Error ? err.message : "erro ao cadastrar"
+            }`,
+          });
+        }
+      }
+      setResultado({ sucesso, erros });
+      recarregar();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Não foi possível ler o PDF"
+      );
+    } finally {
+      setImportando(false);
+    }
+  }
 
   const qtd = (st: string) =>
     manutencoes.filter((m) => (m.status ?? "em_dia") === st).length;
@@ -842,11 +894,47 @@ function AbaPlano({
         />
       ) : (
         <>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                baixarModeloPlanosPdf(ativos, prestadores).catch(() =>
+                  toast.error("Não foi possível gerar o modelo")
+                )
+              }
+            >
+              <Download className="h-4 w-4" /> Baixar modelo PDF
+            </Button>
+            <Button
+              variant="outline"
+              disabled={importando}
+              onClick={() => arquivoRef.current?.click()}
+            >
+              {importando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              Importar PDF
+            </Button>
+            <input
+              ref={arquivoRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={importarPdf}
+            />
             <Button variant="brand" onClick={() => setAberto(true)}>
               <Plus className="h-4 w-4" /> Novo plano de manutenção
             </Button>
           </div>
+          {resultado && (
+            <ResultadoImportacao
+              sucesso={resultado.sucesso}
+              erros={resultado.erros}
+              onFechar={() => setResultado(null)}
+            />
+          )}
           <FormModal
             aberto={aberto}
             titulo={editandoId ? "Editar plano" : "Novo plano de manutenção"}
