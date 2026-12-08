@@ -5,6 +5,7 @@ const { obrigatorio, umDe, paraData, numeroOuNull, parcial } = require('../utils
 const { statusManutencao, UNIDADES } = require('../utils/recorrencia');
 const { processarLembretes } = require('../integrations/lembretes');
 const { emailSimulado } = require('../integrations/mailer');
+const { diaNoFuso } = require('../utils/dia');
 
 const vazioParaNull = (v) => v || null;
 
@@ -98,7 +99,8 @@ async function remover(usuario, id) {
 /** Registra a manutenção como feita (hoje ou `data`) — reinicia o ciclo de lembretes. */
 async function concluir(usuario, id, data) {
   const condominioId = condominioDe(usuario);
-  const dia = paraData(data || new Date().toISOString());
+  const dia = paraData(data || diaNoFuso());
+  if (isNaN(dia)) throw new HttpError(400, 'Data inválida');
   await prisma.$transaction(async (tx) => {
     exigirAfetado(await tx.manutencao.updateMany({ where: { id, condominioId }, data: { ultimaManutencao: dia } }));
     await tx.manutencaoHistorico.create({

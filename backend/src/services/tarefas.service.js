@@ -3,15 +3,13 @@ const HttpError = require('../utils/httpError');
 const { isSindico, condominioDe, exigirAfetado, CARGOS } = require('../utils/acesso');
 const { obrigatorio, umDe, paraData } = require('../utils/validar');
 const { lerFotoWebp } = require('../utils/foto');
+const { diaNoFuso } = require('../utils/dia');
 
-const TZ = process.env.TZ_CONDOMINIO || 'America/Sao_Paulo';
 const RECORRENCIAS = ['diaria', 'semanal', 'mensal', 'unica'];
 const MAX_FOTOS = 5;
 const DIA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PESSOA = { select: { nome: true, papel: true, cargo: true } };
 
-/** "YYYY-MM-DD" no fuso do condomínio (o servidor pode estar em UTC). */
-const diaNoFuso = (instante = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(instante);
 const diaDe = (data) => data.toISOString().slice(0, 10); // coluna @db.Date
 
 /** A tarefa cai no dia `dia` ("YYYY-MM-DD")? */

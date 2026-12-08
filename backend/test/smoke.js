@@ -64,9 +64,14 @@ async function main() {
     assert.equal((await api('POST', '/auth/login', { body: { email: email('sindico'), senha } })).status, 403, 'e-mail não confirmado');
     assert.equal((await api('POST', '/auth/confirmar-email', { body: { token: 'lixo' } })).status, 400);
     const pendente = await prisma.profile.findUnique({ where: { email: email('sindico') } });
-    const conf = await api('POST', '/auth/confirmar-email', { body: { token: gerarTokenSenha(pendente) } });
+    const conf = await api('POST', '/auth/confirmar-email', { body: { token: gerarTokenSenha(pendente, 'confirmar') } });
     assert.equal(conf.json.tokenType, 'Bearer');
     assert.ok(!conf.json.usuario.senhaHash);
+    assert.equal(
+      (await api('POST', '/auth/confirmar-email', { body: { token: gerarTokenSenha(pendente, 'confirmar') } })).status,
+      400,
+      'link de confirmação vale uma vez (não vira login sem senha)'
+    );
     const sindico = await login(email('sindico'), senha);
     assert.ok(sindico);
     assert.equal((await api('GET', '/chamados')).status, 401, 'sem Bearer');
@@ -77,6 +82,11 @@ async function main() {
 
     // --- Síndico monta o condomínio: unidade, morador, portaria ---
     const unidade = (await api('POST', '/unidades', { token: sindico, body: { numero: '101', bloco: 'A' } })).json;
+    assert.equal(
+      (await api('POST', '/unidades', { token: sindico, body: { numero: ' 101 ', bloco: 'a' } })).status,
+      409,
+      'mesmo bloco + número não duplica'
+    );
     const criarPessoa = (nome, papel, extra = {}) =>
       api('POST', '/moradores', { token: sindico, body: { nome, email: email(nome), senha, papel, ...extra } });
     assert.equal((await criarPessoa('morador', 'condomino', { unidadeId: unidade.id })).status, 201);
@@ -273,6 +283,11 @@ async function main() {
     await api('PUT', '/condominios/atual', { token: sindico, body: { temPorteiro: true, temAreasReserva: true, areas: ['Salão'] } });
     const { areas } = (await api('GET', '/reservas', { token: morador })).json;
     assert.equal((await api('POST', '/reservas', { token: morador, body: { areaId: areas[0].id, data: '2030-01-15', periodo: 'tarde' } })).status, 201);
+    assert.equal(
+      (await api('POST', '/reservas', { token: morador, body: { areaId: areas[0].id, data: '2030-01-15', periodo: 'dia_todo' } })).status,
+      409,
+      'área já reservada no período'
+    );
     const { reservas } = (await api('GET', '/reservas', { token: morador })).json;
     assert.equal(reservas[0].data, '2030-01-15');
     assert.equal(typeof areas[0].taxa, 'number');
@@ -330,7 +345,7 @@ async function main() {
     // 5 códigos errados bloqueiam; nem o código certo passa até o síndico desbloquear
     const errado = codigo === '00000' ? '00001' : '00000';
     for (let i = 0; i < 5; i++) assert.equal((await retirar(portaria, { codigo: errado, retiradoPor: 'Maria' })).status, 400);
-    assert.equal((await retirar(portaria, { codigo, retiradoPor: 'Maria' })).status, 423, 'bloqueada');
+    assert.equal((await retirar(portaria, { codigo, retiradoPor: 'Maria' })).status, 409, 'bloqueada');
     assert.equal((await api('GET', '/encomendas', { token: portaria })).json.find((e) => e.id === criada.json.id).bloqueada, true);
     const desbloquear = (token) => api('PATCH', `/encomendas/${criada.json.id}/desbloquear`, { token });
     assert.equal((await desbloquear(portaria)).status, 403, 'só síndico desbloqueia');
@@ -439,7 +454,7 @@ async function main() {
     assert.equal((await votar(morador, pauta.opcoes[1].id)).status, 204);
     assert.equal((await votar(morador, pauta.opcoes[0].id)).status, 409, 'unidade já votou');
     // voto pela mesa: unidade sem celular, síndico marca presença e entrega o aparelho
-    const semCelular = (await api('POST', '/unidades', { token: sindico, body: { numero: '102', bloco: 'A' } })).json;
+    const semCelular = (await api('POST', '/unidades', { token: sindico, body: { numero: '105', bloco: 'A' } })).json;
     const pelaMesa = (unidadeId) =>
       api('POST', `/assembleias/pautas/${pauta.id}/votar`, { token: sindico, body: { opcaoId: pauta.opcoes[2].id, unidadeId } });
     assert.equal((await pelaMesa(semCelular.id)).status, 403, 'mesa exige presença marcada');
@@ -610,7 +625,7 @@ async function main() {
     });
     assert.equal(outro.status, 201);
     const pendenteOutro = await prisma.profile.findUnique({ where: { email: email('outro') } });
-    const tokenOutro = (await api('POST', '/auth/confirmar-email', { body: { token: gerarTokenSenha(pendenteOutro) } })).json.token;
+    const tokenOutro = (await api('POST', '/auth/confirmar-email', { body: { token: gerarTokenSenha(pendenteOutro, 'confirmar') } })).json.token;
     assert.equal(
       (await api('PUT', '/mapa', { token: tokenOutro, body: { itens: [{ id: pecaA, camada: 'geral', tipo: 'rua', x: 0, y: 0 }] } })).status,
       400,

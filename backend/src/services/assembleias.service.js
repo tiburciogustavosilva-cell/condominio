@@ -57,6 +57,10 @@ function bloqueado(chave, agora = Date.now()) {
 }
 
 function registrarFalha(chave, agora = Date.now()) {
+  // descarta chaves vencidas de vez em quando, pra o Map não crescer pra sempre
+  if (falhas.size > 10_000) {
+    for (const [k, v] of falhas) if (agora - v.desde > BLOQUEIO_MS) falhas.delete(k);
+  }
   const f = falhas.get(chave);
   if (!f || agora - f.desde > BLOQUEIO_MS) falhas.set(chave, { n: 1, desde: agora });
   else f.n += 1;

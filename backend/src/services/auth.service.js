@@ -39,12 +39,39 @@ function validarSenha(senha) {
 
 const normalizarEmail = (email) => String(obrigatorio(email, 'email')).trim().toLowerCase();
 
+// ---------- Limite de tentativas de login (contra adivinhar senha por script) ----------
+// ponytail: em memória, por processo; zera ao reiniciar. Mover para o banco/Redis se rodar em várias instâncias.
+const MAX_FALHAS_LOGIN = 10;
+const JANELA_LOGIN_MS = 15 * 60_000;
+const falhasLogin = new Map(); // email → { n, desde }
+
+function loginBloqueado(email, agora = Date.now()) {
+  const f = falhasLogin.get(email);
+  if (f && agora - f.desde > JANELA_LOGIN_MS) falhasLogin.delete(email);
+  return (falhasLogin.get(email)?.n ?? 0) >= MAX_FALHAS_LOGIN;
+}
+
+function registrarFalhaLogin(email, agora = Date.now()) {
+  if (falhasLogin.size > 10_000) {
+    for (const [chave, f] of falhasLogin) if (agora - f.desde > JANELA_LOGIN_MS) falhasLogin.delete(chave);
+  }
+  const f = falhasLogin.get(email);
+  if (!f || agora - f.desde > JANELA_LOGIN_MS) falhasLogin.set(email, { n: 1, desde: agora });
+  else f.n += 1;
+}
+
 async function login(email, senha) {
-  const profile = await prisma.profile.findUnique({ where: { email: normalizarEmail(email) } });
+  const emailNormalizado = normalizarEmail(email);
+  if (loginBloqueado(emailNormalizado)) {
+    throw new HttpError(429, 'Muitas tentativas de login. Espere 15 minutos e tente de novo.');
+  }
+  const profile = await prisma.profile.findUnique({ where: { email: emailNormalizado } });
   // Mesma mensagem para e-mail inexistente e senha errada (não revela quais e-mails existem).
   if (!profile || !(await bcrypt.compare(String(senha || ''), profile.senhaHash))) {
+    registrarFalhaLogin(emailNormalizado);
     throw new HttpError(401, 'E-mail ou senha inválidos');
   }
+  falhasLogin.delete(emailNormalizado);
   if (!profile.emailConfirmadoEm) {
     await enviarConfirmacao(profile);
     throw new HttpError(403, 'Confirme seu e-mail para entrar. Enviamos um novo link.');
@@ -62,25 +89,31 @@ function enviarConfirmacao(profile) {
       nome: profile.nome,
       texto: 'Falta só um passo: confirme seu e-mail para ativar sua conta.',
       botao: 'Confirmar e-mail',
-      link: `${APP_URL}/confirmar-email?token=${gerarTokenSenha(profile)}`,
+      link: `${APP_URL}/confirmar-email?token=${gerarTokenSenha(profile, 'confirmar')}`,
       aviso: 'O link vale por 7 dias. Se você não fez este cadastro, ignore esta mensagem.'
     })
   });
 }
 
-/** Link do e-mail de cadastro: marca o e-mail como confirmado e já entra. */
+/**
+ * Link do e-mail de cadastro: marca o e-mail como confirmado e já entra.
+ * Vale uma vez só — depois de confirmado, o link não abre sessão (senão viraria login sem senha por 7 dias).
+ */
 async function confirmarEmail(token) {
   let profile;
   try {
     profile = await prisma.profile.findUnique({ where: { id: idDoTokenSenha(token) } });
-    verificarTokenSenha(token, profile);
+    verificarTokenSenha(token, profile, 'confirmar');
   } catch {
     throw new HttpError(400, 'Link inválido ou expirado. Tente entrar para receber um novo.');
   }
-  if (!profile.emailConfirmadoEm) {
-    profile = await prisma.profile.update({ where: { id: profile.id }, data: { emailConfirmadoEm: new Date() } });
-  }
-  return emitirToken(profile);
+  // update condicional: dois cliques ao mesmo tempo não abrem duas sessões
+  const { count } = await prisma.profile.updateMany({
+    where: { id: profile.id, emailConfirmadoEm: null },
+    data: { emailConfirmadoEm: new Date() }
+  });
+  if (!count) throw new HttpError(400, 'Este e-mail já foi confirmado. Entre com seu e-mail e senha.');
+  return emitirToken(await prisma.profile.findUnique({ where: { id: profile.id } }));
 }
 
 /** Síndico (+ 1 condomínio novo) ou administradora (+ a empresa, sem condomínio ainda). */
@@ -139,7 +172,7 @@ async function definirSenha(token, senha) {
   let profile;
   try {
     profile = await prisma.profile.findUnique({ where: { id: idDoTokenSenha(token) } });
-    verificarTokenSenha(token, profile);
+    verificarTokenSenha(token, profile, 'senha');
   } catch {
     throw new HttpError(400, 'Link inválido ou expirado. Peça um novo ao suporte.');
   }

@@ -179,6 +179,17 @@ function paraIso(texto: string): string | null {
   return dt.toISOString().slice(0, 10);
 }
 
+/**
+ * Valor em reais como o brasileiro digita → "1234.56". Aceita "1.234,56", "1234,56", "1234.56"
+ * e "1.500" (ponto como milhar: R$ 1.500, não R$ 1,50).
+ */
+export function paraValor(texto: string): string {
+  const t = texto.replace(/R\$\s*/i, '').replace(/\s/g, '');
+  if (t.includes(',')) return t.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return t.replace(/\./g, '');
+  return t;
+}
+
 function chavePorRotulo(mapa: Record<string, string>, rotulo: string) {
   const alvo = normalizar(rotulo);
   return Object.entries(mapa).find(([, l]) => normalizar(l) === alvo)?.[0];
@@ -257,9 +268,7 @@ export async function lerModeloPlanosPdf(
     const diasAntecedencia = avisoTxt ? Number(avisoTxt) : 7;
     if (!Number.isInteger(diasAntecedencia) || diasAntecedencia < 0) problemas.push('"Avisar (dias)" deve ser um número inteiro');
 
-    const custoTxt = v('custo').replace(/R\$\s*/i, '');
-    // aceita "1.234,56" e "1234.56"
-    const custo = custoTxt.includes(',') ? custoTxt.replace(/\./g, '').replace(',', '.') : custoTxt;
+    const custo = paraValor(v('custo'));
     if (custo && !(Number(custo) >= 0)) problemas.push(`custo "${v('custo')}" inválido`);
 
     if (problemas.length) {

@@ -23,15 +23,19 @@ function gerarTokenSuporte(profile, adminId) {
 // uma vez só — trocou a senha, o link morre. Não serve como token de sessão.
 const segredoSenha = (profile) => SECRET + profile.senhaHash;
 
-function gerarTokenSenha(profile) {
-  return jwt.sign({ sub: profile.id }, segredoSenha(profile), { expiresIn: '7d' });
+// `uso` separa o link de definir senha ('senha') do de confirmar e-mail ('confirmar'):
+// um não serve no lugar do outro. Links antigos (sem `uso`) continuam valendo até expirar.
+function gerarTokenSenha(profile, uso = 'senha') {
+  return jwt.sign({ sub: profile.id, uso }, segredoSenha(profile), { expiresIn: '7d' });
 }
 
 /** Quem é o dono do link (sem validar ainda — a chave depende da senha dele). */
 const idDoTokenSenha = (token) => jwt.decode(String(token))?.sub;
 
-function verificarTokenSenha(token, profile) {
-  return jwt.verify(token, segredoSenha(profile));
+function verificarTokenSenha(token, profile, uso = 'senha') {
+  const payload = jwt.verify(token, segredoSenha(profile));
+  if (payload.uso && payload.uso !== uso) throw new Error('Token de outro uso');
+  return payload;
 }
 
 // QR de retirada de encomenda: a portaria gera, o morador escaneia com o celular.

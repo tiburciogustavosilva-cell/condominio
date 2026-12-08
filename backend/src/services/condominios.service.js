@@ -52,7 +52,12 @@ function responderOnboarding(usuario, r) {
         onboardingConcluido: true
       }
     });
-    if (areas.length) await tx.area.createMany({ data: areas.map((nome) => ({ nome, condominioId: id })) });
+    // responder de novo não duplica as áreas que já existem
+    const existentes = new Set(
+      (await tx.area.findMany({ where: { condominioId: id }, select: { nome: true } })).map((a) => a.nome.toLowerCase())
+    );
+    const novas = [...new Set(areas)].filter((nome) => !existentes.has(nome.toLowerCase()));
+    if (novas.length) await tx.area.createMany({ data: novas.map((nome) => ({ nome, condominioId: id })) });
     return condominio;
   });
 }

@@ -3,6 +3,7 @@ const { isSindico, condominioDe } = require('../utils/acesso');
 const { statusManutencao } = require('../utils/recorrencia');
 const avisosService = require('./avisos.service');
 const tarefasService = require('./tarefas.service');
+const { diaNoFuso } = require('../utils/dia');
 
 /** Mesmo corte da tela de Encomendas: a partir daqui a encomenda conta como parada. */
 const DIAS_PARADA = 3;
@@ -15,7 +16,8 @@ async function resumo(usuario) {
   const condominioId = condominioDe(usuario);
   const sindico = isSindico(usuario);
   const doUsuario = sindico ? {} : { usuarioId: usuario.id };
-  const hoje = new Date(new Date().toISOString().slice(0, 10));
+  const diaHoje = diaNoFuso(); // "YYYY-MM-DD" no fuso do condomínio
+  const hoje = new Date(diaHoje); // meia-noite UTC desse dia, igual às colunas @db.Date
 
   const [chamados, reservas, proximasReservas, encomendas, avisos] = await Promise.all([
     prisma.chamado.groupBy({ by: ['status'], where: { condominioId, ...doUsuario }, _count: { _all: true } }),
@@ -33,7 +35,7 @@ async function resumo(usuario) {
   let manutencoes = null;
   let sindicoExtra = null;
   if (sindico) {
-    const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+    const inicioMes = new Date(`${diaHoje.slice(0, 7)}-01`);
     const [
       unidades, moradores, funcionarios, unidadesVazias, planos,
       ocorrencias, ocorrenciasRecentes, paradas, assembleia, ordensAbertas, custoMes, tarefasHoje

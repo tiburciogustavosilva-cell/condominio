@@ -13,9 +13,20 @@ function umDe(valor, opcoes, campo) {
 }
 
 // Campos @db.Date: o frontend manda "YYYY-MM-DD", o Prisma quer Date.
-const paraData = (valor) => (valor ? new Date(String(valor).slice(0, 10)) : null);
+// Data inválida vira 400 aqui, e não erro 500 do Prisma lá na frente.
+function paraData(valor) {
+  if (!valor) return null;
+  const data = new Date(String(valor).slice(0, 10));
+  if (isNaN(data)) throw new HttpError(400, `Data inválida: ${String(valor).slice(0, 20)}`);
+  return data;
+}
 
-const numeroOuNull = (valor) => (valor === '' || valor === null || valor === undefined ? null : Number(valor));
+function numeroOuNull(valor) {
+  if (valor === '' || valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isFinite(n)) throw new HttpError(400, `Número inválido: ${String(valor).slice(0, 20)}`);
+  return n;
+}
 
 // Copia só as chaves presentes (PATCH parcial), aplicando conversões por campo.
 function parcial(dados, campos) {

@@ -150,7 +150,7 @@ export async function gerarRelatorioXlsx({
   XLSX.utils.book_append_sheet(wb, planilha(registro), 'Registro de Serviços');
 
   // ---- Dashboard ----
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Date().toLocaleDateString('sv-SE'); // dia local, não UTC
   const vencidas = manutencoes.filter((m) => m.status === 'vencida').length;
   const vencem30 = manutencoes.filter((m) => (m.diasParaProxima ?? 999) >= 0 && (m.diasParaProxima ?? 999) <= 30).length;
   const porTipo = (tipo: string) => manutencoes.filter((m) => m.tipo === tipo).length;

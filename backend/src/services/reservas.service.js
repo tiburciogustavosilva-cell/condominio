@@ -38,11 +38,27 @@ async function criar(usuario, d) {
   if (!(await prisma.area.findFirst({ where: { id: obrigatorio(d.areaId, 'areaId'), condominioId } }))) {
     throw new HttpError(400, 'Área inválida');
   }
+  const data = paraData(obrigatorio(d.data, 'data'));
+  if (isNaN(data)) throw new HttpError(400, 'Data inválida');
+  const periodo = umDe(d.periodo, PERIODOS, 'periodo');
+  // "Dia todo" ocupa todos os períodos; reserva rejeitada/cancelada não ocupa nada.
+  // ponytail: checagem sem trava — dois pedidos no mesmo instante ainda passam; o síndico aprova só um.
+  const conflito = await prisma.reserva.findFirst({
+    where: {
+      condominioId,
+      areaId: d.areaId,
+      data,
+      status: { in: ['pendente', 'aprovada'] },
+      ...(periodo === 'dia_todo' ? {} : { periodo: { in: [periodo, 'dia_todo'] } })
+    },
+    select: { id: true }
+  });
+  if (conflito) throw new HttpError(409, 'Essa área já está reservada nesse dia e período');
   return prisma.reserva.create({
     data: {
       areaId: d.areaId,
-      data: paraData(obrigatorio(d.data, 'data')),
-      periodo: umDe(d.periodo, PERIODOS, 'periodo'),
+      data,
+      periodo,
       observacao: d.observacao || '',
       usuarioId: usuario.id,
       unidadeId: usuario.unidadeId,

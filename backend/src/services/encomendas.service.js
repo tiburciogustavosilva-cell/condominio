@@ -86,7 +86,7 @@ async function retirar(usuario, id, { codigo, retiradoPor }) {
   });
   if (!encomenda) throw new HttpError(404, 'Encomenda não encontrada ou já retirada');
   if (encomenda.tentativasRetirada >= LIMITE_TENTATIVAS) {
-    throw new HttpError(423, 'Retirada bloqueada por excesso de códigos errados — o síndico precisa desbloquear');
+    throw new HttpError(409, 'Retirada bloqueada por excesso de códigos errados — o síndico precisa desbloquear');
   }
   if (String(codigo || '').trim() !== encomenda.codigoRetirada) {
     // increment atômico: tentativas simultâneas não passam do limite sem contar
@@ -121,7 +121,7 @@ async function gerarQrRetirada(usuario, id) {
   });
   if (!encomenda) throw new HttpError(404, 'Encomenda não encontrada ou já retirada');
   if (encomenda.tentativasRetirada >= LIMITE_TENTATIVAS) {
-    throw new HttpError(423, 'Retirada bloqueada por excesso de códigos errados — o síndico precisa desbloquear');
+    throw new HttpError(409, 'Retirada bloqueada por excesso de códigos errados — o síndico precisa desbloquear');
   }
   return { token: gerarTokenEncomendaQr(id, usuario.id), expiraEmSegundos: 180 };
 }

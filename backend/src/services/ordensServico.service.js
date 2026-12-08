@@ -58,6 +58,7 @@ async function criar(usuario, d) {
 async function atualizar(usuario, id, d) {
   const condominioId = condominioDe(usuario);
   const data = parcial(d, CAMPOS);
+  if ('dataAbertura' in data && !data.dataAbertura) delete data.dataAbertura; // coluna obrigatória: vazio mantém a atual
   await validarAtivo(condominioId, data.ativoId);
   exigirAfetado(await prisma.ordemServico.updateMany({ where: { id, condominioId }, data }));
 }

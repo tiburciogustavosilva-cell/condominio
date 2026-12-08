@@ -1,3 +1,5 @@
+const { diaNoFuso } = require('./dia');
+
 const UNIDADES = ['semanal', 'mensal', 'anual'];
 
 function paraData(valor) {
@@ -27,7 +29,7 @@ function proximaData(ultima, unidade, intervalo) {
  *  - em_dia   : ainda falta mais tempo
  */
 function statusManutencao(m, hojeISO) {
-  const hoje = hojeISO || new Date().toISOString().slice(0, 10);
+  const hoje = hojeISO || diaNoFuso();
   const proxima = proximaData(m.ultimaManutencao, m.frequenciaUnidade, m.frequenciaIntervalo);
   if (!proxima) return { proxima: null, dias: null, status: 'em_dia' };
   const dias = Math.round((paraData(proxima).getTime() - paraData(hoje).getTime()) / 86400000);

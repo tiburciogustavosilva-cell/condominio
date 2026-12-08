@@ -116,9 +116,9 @@ function porUrgencia(a: Manutencao, b: Manutencao) {
   return (a.diasParaProxima ?? Infinity) - (b.diasParaProxima ?? Infinity);
 }
 
-const OS_VAZIA = {
+const osVazia = () => ({
   numeroOs: "",
-  dataAbertura: new Date().toISOString().slice(0, 10),
+  dataAbertura: new Date().toLocaleDateString("sv-SE"), // hoje no fuso do aparelho (toISOString é UTC)
   dataExecucao: "",
   ativoId: "",
   tipo: "corretiva",
@@ -131,7 +131,7 @@ const OS_VAZIA = {
   custoMaterial: "",
   custoMaoDeObra: "",
   observacoes: "",
-};
+});
 
 export default function ManutencaoPredial() {
   const {
@@ -1342,7 +1342,7 @@ function AbaOrdens({
   removerAnexo: (id: string, anexoId: string) => Promise<void>;
   anexoUrl: (id: string, anexoId: string) => Promise<string>;
 }) {
-  const [form, setForm] = useState<any>(OS_VAZIA);
+  const [form, setForm] = useState<any>(osVazia);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [aberto, setAberto] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1375,7 +1375,7 @@ function AbaOrdens({
   function cancelar() {
     setAberto(false);
     setEditandoId(null);
-    setForm(OS_VAZIA);
+    setForm(osVazia());
   }
 
   async function handleSubmit(e: React.FormEvent) {
