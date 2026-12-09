@@ -300,17 +300,24 @@ async function main() {
       observacao: 'Caixa teste',
       codigoRastreio: ' aa123456789br ',
       volumeGrande: true,
-      foto: webp
+      foto: webp,
+      video: `data:video/webm;codecs=vp8;base64,${Buffer.from('1a45dfa300000000', 'hex').toString('base64')}`
     };
     assert.equal((await api('POST', '/encomendas', { token: morador, body: pacote })).status, 403);
     assert.equal((await api('POST', '/encomendas', { token: zelador, body: pacote })).status, 403, 'só porteiro registra');
     assert.equal((await api('POST', '/encomendas', { token: portaria, body: { ...pacote, foto: Buffer.from('jpeg').toString('base64') } })).status, 400);
+    assert.equal((await api('POST', '/encomendas', { token: portaria, body: { ...pacote, video: undefined } })).status, 400, 'vídeo obrigatório');
     const criada = await api('POST', '/encomendas', { token: portaria, body: pacote });
     assert.equal(criada.status, 201);
     assert.equal(criada.json.codigoRetirada, undefined);
     const naPortaria = (await api('GET', '/encomendas', { token: portaria })).json.find((e) => e.id === criada.json.id);
     assert.equal(naPortaria.codigoRetirada, undefined, 'portaria não vê o código');
     assert.equal(naPortaria.temFoto, true);
+    assert.equal(naPortaria.temVideo, true);
+    const videoEncomenda = (id, token) => fetch(`${base}/encomendas/${id}/video`, { headers: { Authorization: `Bearer ${token}` } });
+    const vid = await videoEncomenda(criada.json.id, morador);
+    assert.equal(vid.status, 200);
+    assert.equal(vid.headers.get('content-type'), 'video/webm');
     assert.equal(naPortaria.volumeGrande, true);
     assert.equal(naPortaria.perecivel, false);
     assert.equal(naPortaria.codigoRastreio, 'AA123456789BR');
@@ -339,6 +346,8 @@ async function main() {
     const retirada = (await api('GET', '/encomendas', { token: portaria })).json.find((e) => e.id === criada.json.id);
     assert.deepEqual(retirada.liberadoPor, { nome: 'portaria', papel: 'funcionario', cargo: 'porteiro' });
     assert.equal(retirada.bloqueada, false);
+    assert.equal(retirada.temVideo, false, 'retirou por código → vídeo apagado');
+    assert.equal((await videoEncomenda(criada.json.id, sindico)).status, 404);
     assert.equal((await retirar(portaria, { codigo, retiradoPor: 'Maria' })).status, 404, 'não retira duas vezes');
 
     // --- Encomendas: retirada principal pelo QR (portaria gera, o próprio morador confirma) ---
@@ -356,6 +365,7 @@ async function main() {
     const viaQr = (await api('GET', '/encomendas', { token: portaria })).json.find((e) => e.id === pacote2.json.id);
     assert.equal(viaQr.status, 'entregue');
     assert.equal(viaQr.recebidoPor, 'morador');
+    assert.equal(viaQr.temVideo, false, 'retirou por QR → vídeo apagado');
     assert.deepEqual(viaQr.liberadoPor, { nome: 'portaria', papel: 'funcionario', cargo: 'porteiro' });
     assert.equal((await retirarQr(morador, qr1.json.token)).status, 404, 'QR de uso único');
 

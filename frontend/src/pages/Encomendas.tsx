@@ -14,6 +14,7 @@ import {
   Plus,
   QrCode,
   UserPlus,
+  Video,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ import { AsyncConfirmDialog } from "@/components/shared/AsyncConfirmDialog";
 import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
 import { BotaoLeitorCodigoBarras } from "@/components/shared/LeitorCodigoBarras";
 import { UnidadeSelect } from "@/components/shared/UnidadeSelect";
+import { GravarVideo } from "@/components/shared/GravarVideo";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
@@ -54,6 +56,7 @@ const VAZIO: NovaEncomenda = {
   remetente: "",
   codigoRastreio: "",
   foto: "",
+  video: "",
   volumeGrande: false,
   perecivel: false,
 };
@@ -82,6 +85,7 @@ export default function Encomendas() {
     retirarComQr,
     desbloquear,
     fotoUrl,
+    videoUrl,
     remover,
     autorizarTerceiro,
     removerAutorizado,
@@ -162,8 +166,8 @@ export default function Encomendas() {
       toast.error("Selecione a unidade");
       return;
     }
-    if (!form.foto) {
-      toast.error("Tire ou anexe a foto da encomenda");
+    if (!form.video) {
+      toast.error("Grave o vídeo da encomenda");
       return;
     }
     setLoading(true);
@@ -291,7 +295,13 @@ export default function Encomendas() {
                   Volume grande
                 </label>
               </div>
-              <Field label="Foto da encomenda" htmlFor="foto">
+              <Field label="Vídeo da encomenda">
+                <GravarVideo
+                  valor={form.video}
+                  onVideo={(v) => set("video", v)}
+                />
+              </Field>
+              <Field label="Foto (opcional)" htmlFor="foto">
                 <div className="flex items-center gap-3">
                   <Button type="button" variant="outline" asChild>
                     <label htmlFor="foto" className="cursor-pointer">
@@ -411,9 +421,13 @@ export default function Encomendas() {
                 </dl>
 
                 {(e.temFoto ||
+                  e.temVideo ||
                   (isEquipe && e.status === "aguardando") ||
                   isSindico) && (
                   <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+                    {e.temVideo && (
+                      <VerFoto video carregar={() => videoUrl(e.id)} />
+                    )}
                     {e.temFoto && <VerFoto carregar={() => fotoUrl(e.id)} />}
                     {isSindico && e.bloqueada && e.status === "aguardando" && (
                       <AsyncConfirmDialog
@@ -866,8 +880,14 @@ function LiberarRetirada({
   );
 }
 
-/** A foto exige o token, então é baixada via fetch e exibida como blob URL. */
-function VerFoto({ carregar }: { carregar: () => Promise<string> }) {
+/** Foto/vídeo exigem o token, então são baixados via fetch e exibidos como blob URL. */
+function VerFoto({
+  carregar,
+  video,
+}: {
+  carregar: () => Promise<string>;
+  video?: boolean;
+}) {
   const [aberto, setAberto] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
 
@@ -878,7 +898,7 @@ function VerFoto({ carregar }: { carregar: () => Promise<string> }) {
       .then((u) => setUrl((atual = u)))
       .catch((err) =>
         toast.error(
-          err instanceof Error ? err.message : "Erro ao carregar a foto",
+          err instanceof Error ? err.message : "Erro ao carregar o arquivo",
         ),
       );
     return () => {
@@ -891,14 +911,30 @@ function VerFoto({ carregar }: { carregar: () => Promise<string> }) {
     <Dialog open={aberto} onOpenChange={setAberto}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          <ImageIcon className="h-4 w-4" /> Foto
+          {video ? (
+            <>
+              <Video className="h-4 w-4" /> Vídeo
+            </>
+          ) : (
+            <>
+              <ImageIcon className="h-4 w-4" /> Foto
+            </>
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Foto da encomenda</DialogTitle>
+          <DialogTitle>{video ? "Vídeo" : "Foto"} da encomenda</DialogTitle>
         </DialogHeader>
-        {url ? (
+        {url && video ? (
+          <video
+            src={url}
+            controls
+            autoPlay
+            playsInline
+            className="w-full rounded-md bg-black"
+          />
+        ) : url ? (
           <img
             src={url}
             alt="Encomenda"

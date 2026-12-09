@@ -4,6 +4,7 @@ const { apenasSindico, apenasEquipe } = require('../middlewares/auth');
 
 router.get('/', c.listar);
 router.get('/:id/foto', c.foto);
+router.get('/:id/video', c.video);
 router.post('/', apenasEquipe, c.criar);
 router.patch('/:id/retirar', apenasEquipe, c.retirar); // alternativa: código informado pelo morador + nome
 router.post('/:id/qr-retirada', apenasEquipe, c.gerarQrRetirada); // portaria gera o QR (principal)

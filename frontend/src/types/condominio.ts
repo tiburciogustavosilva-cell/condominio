@@ -267,6 +267,8 @@ export interface Encomenda {
   /** Terceiros que o morador autoriza a retirar (empregada, parente...) — só referência pra portaria. */
   autorizados: EncomendaAutorizado[];
   temFoto: boolean;
+  /** Vídeo da chegada: apagado na retirada. */
+  temVideo: boolean;
   criadoEm: string;
   entregueEm: string | null;
 }

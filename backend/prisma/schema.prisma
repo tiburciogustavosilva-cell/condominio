@@ -253,6 +253,9 @@ model Encomenda {
   recebidoPor        String?    @map("recebido_por") // quem retirou (informou o código)
   // Portaria: foto .webp do pacote, e o código que o morador informa na retirada
   foto               Bytes?
+  // Vídeo da chegada (etiqueta, lados, lacre): apagado na retirada; se nunca retirada, fica como log
+  video              Bytes?
+  videoMime          String?    @map("video_mime")
   codigoRetirada     String?    @map("codigo_retirada")
   codigoRastreio     String?    @map("codigo_rastreio") // da etiqueta (Correios, transportadora)
   registradoPorId    String?    @map("registrado_por_id") @db.Uuid

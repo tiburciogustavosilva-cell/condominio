@@ -7,8 +7,10 @@ export type NovaEncomenda = {
   observacao: string;
   remetente: string;
   codigoRastreio: string;
-  /** data URL .webp (ver lib/imagem.ts) */
+  /** data URL .webp (ver lib/imagem.ts); opcional — "" = sem foto */
   foto: string;
+  /** data URL webm/mp4 (ver components/shared/GravarVideo.tsx); obrigatório */
+  video: string;
   volumeGrande: boolean;
   perecivel: boolean;
 };
@@ -50,6 +52,8 @@ export function useEncomendas() {
       await api.patch(`/encomendas/${id}/desbloquear`);
     },
     fotoUrl: (id: string) => baixarComoUrl(`/encomendas/${id}/foto`),
+    /** Some quando a encomenda é retirada; se nunca for, fica como log. */
+    videoUrl: (id: string) => baixarComoUrl(`/encomendas/${id}/video`),
     remover: async (id: string) => {
       await api.delete(`/encomendas/${id}`);
     },

@@ -5,9 +5,12 @@ const HttpError = require('../utils/httpError');
 const { isEquipe, condominioDe, exigirAfetado } = require('../utils/acesso');
 const { obrigatorio } = require('../utils/validar');
 const { lerFotoWebp } = require('../utils/foto');
+const { lerVideo } = require('../utils/video');
 const { gerarTokenEncomendaQr, verificarTokenEncomendaQr } = require('../utils/jwt');
 
 const LIMITE_TENTATIVAS = 5; // códigos errados até bloquear; só o síndico desbloqueia
+// Retirou (QR ou código) → o vídeo não serve mais de log
+const SEM_VIDEO = { video: null, videoMime: null };
 const PESSOA = { select: { nome: true, papel: true, cargo: true } };
 
 // Equipe vê todas; condômino só as da própria unidade (sem unidade = nenhuma).
@@ -23,7 +26,7 @@ async function listar(usuario) {
   const equipe = isEquipe(usuario);
   const encomendas = await prisma.encomenda.findMany({
     where,
-    omit: { foto: true },
+    omit: { foto: true, video: true },
     include: {
       unidade: { select: { bloco: true, numero: true } },
       registradoPor: PESSOA,
@@ -35,11 +38,15 @@ async function listar(usuario) {
   const comFoto = new Set(
     (await prisma.encomenda.findMany({ where: { ...where, foto: { not: null } }, select: { id: true } })).map((e) => e.id)
   );
+  const comVideo = new Set(
+    (await prisma.encomenda.findMany({ where: { ...where, video: { not: null } }, select: { id: true } })).map((e) => e.id)
+  );
   return encomendas.map(({ unidade, codigoRetirada, tentativasRetirada, ...e }) => ({
     ...e, // inclui registradoPor/liberadoPor: { nome, papel, cargo } | null
     bloqueada: tentativasRetirada >= LIMITE_TENTATIVAS,
     unidadeLabel: rotuloUnidade(unidade) ?? '-',
     temFoto: comFoto.has(e.id),
+    temVideo: comVideo.has(e.id),
     // O código é só do morador: a portaria nunca vê, só digita o que foi informado.
     // Síndico que mora no prédio vê o das encomendas da própria unidade.
     ...(equipe && e.unidadeId !== usuario.unidadeId
@@ -61,7 +68,8 @@ async function criar(usuario, d) {
       codigoRastreio: String(d.codigoRastreio || '').trim().toUpperCase() || null,
       volumeGrande: !!d.volumeGrande,
       perecivel: !!d.perecivel,
-      foto: lerFotoWebp(d.foto),
+      foto: d.foto ? lerFotoWebp(d.foto) : null,
+      ...lerVideo(d.video),
       codigoRetirada: String(randomInt(0, 100000)).padStart(5, '0'),
       registradoPorId: usuario.id,
       condominioId
@@ -75,6 +83,14 @@ async function foto(usuario, id) {
   const encomenda = where && (await prisma.encomenda.findFirst({ where: { ...where, id }, select: { foto: true } }));
   if (!encomenda?.foto) throw new HttpError(404, 'Foto não encontrada');
   return encomenda.foto;
+}
+
+async function video(usuario, id) {
+  const where = escopo(usuario);
+  const encomenda =
+    where && (await prisma.encomenda.findFirst({ where: { ...where, id }, select: { video: true, videoMime: true } }));
+  if (!encomenda?.video) throw new HttpError(404, 'Vídeo não encontrado');
+  return encomenda;
 }
 
 /** Portaria libera só com o código de 5 dígitos + nome de quem informou. */
@@ -103,10 +119,12 @@ async function retirar(usuario, id, { codigo, retiradoPor }) {
         : 'Código incorreto — retirada bloqueada; o síndico precisa desbloquear'
     );
   }
-  await prisma.encomenda.update({
-    where: { id },
-    data: { status: 'entregue', recebidoPor: nome, entregueEm: new Date(), liberadoPorId: usuario.id }
+  // where com status: duas retiradas simultâneas (código + QR) não passam as duas
+  const { count } = await prisma.encomenda.updateMany({
+    where: { id, status: 'aguardando' },
+    data: { status: 'entregue', ...SEM_VIDEO, recebidoPor: nome, entregueEm: new Date(), liberadoPorId: usuario.id }
   });
+  if (!count) throw new HttpError(404, 'Encomenda não encontrada ou já retirada');
 }
 
 /**
@@ -142,10 +160,11 @@ async function retirarComQr(usuario, token) {
   if (!usuario.unidadeId || encomenda.unidadeId !== usuario.unidadeId) {
     throw new HttpError(403, 'Esse QR code é de uma encomenda de outra unidade');
   }
-  await prisma.encomenda.update({
-    where: { id: encomenda.id },
-    data: { status: 'entregue', recebidoPor: usuario.nome, entregueEm: new Date(), liberadoPorId: payload.por }
+  const { count } = await prisma.encomenda.updateMany({
+    where: { id: encomenda.id, status: 'aguardando' },
+    data: { status: 'entregue', ...SEM_VIDEO, recebidoPor: usuario.nome, entregueEm: new Date(), liberadoPorId: payload.por }
   });
+  if (!count) throw new HttpError(404, 'Encomenda não encontrada ou já retirada');
 }
 
 /** Síndico zera as tentativas de uma encomenda bloqueada. */
@@ -165,7 +184,9 @@ async function remover(usuario, id) {
 /** Encomenda dentro do escopo do usuário (equipe vê todas; morador só a da própria unidade). */
 async function encomendaVisivel(usuario, id) {
   const where = escopo(usuario);
-  const encomenda = where && (await prisma.encomenda.findFirst({ where: { ...where, id } }));
+  // sem os binários: o vídeo sozinho pode ter 8 MB
+  const encomenda =
+    where && (await prisma.encomenda.findFirst({ where: { ...where, id }, omit: { foto: true, video: true } }));
   if (!encomenda) throw new HttpError(404, 'Encomenda não encontrada');
   return encomenda;
 }
@@ -193,6 +214,7 @@ module.exports = {
   listar,
   criar,
   foto,
+  video,
   retirar,
   gerarQrRetirada,
   retirarComQr,
